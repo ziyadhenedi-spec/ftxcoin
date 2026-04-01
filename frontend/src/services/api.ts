@@ -24,11 +24,12 @@ api.interceptors.request.use(async (config) => {
 
 // Auth APIs
 export const authAPI = {
-  register: (email: string, password: string, phone?: string) =>
-    api.post('/auth/register', { email, password, phone }),
+  register: (email: string, password: string, phone?: string, referral_code?: string) =>
+    api.post('/auth/register', { email, password, phone, referral_code }),
   login: (email: string, password: string) =>
     api.post('/auth/login', { email, password }),
   getMe: () => api.get('/auth/me'),
+  getReferrals: () => api.get('/referrals'),
 };
 
 // Prices API
@@ -76,6 +77,10 @@ export const adminAPI = {
   getUsers: () => api.get('/admin/users'),
   addUserBalance: (userId: string, amount: number, currency: string = 'USDT') =>
     api.post(`/admin/users/${userId}/add-balance?amount=${amount}&currency=${currency}`),
+  setUserVip: (userId: string, vipLevel: number) =>
+    api.post(`/admin/users/${userId}/set-vip?vip_level=${vipLevel}`),
+  updateUserCerts: (userId: string, youthCert?: boolean, advancedCert?: boolean) =>
+    api.post(`/admin/users/${userId}/certifications?${youthCert !== undefined ? `youth_cert=${youthCert}&` : ''}${advancedCert !== undefined ? `advanced_cert=${advancedCert}` : ''}`),
   createCoupon: (amount: number, currency: string = 'USDT', expires_in_hours: number = 24) =>
     api.post('/admin/coupons', { amount, currency, expires_in_hours }),
   getCoupons: () => api.get('/admin/coupons'),
@@ -96,6 +101,9 @@ export const adminAPI = {
     api.post('/admin/settings/logo', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
+  getVipSettings: () => api.get('/admin/vip-settings'),
+  updateVipSettings: (vip1: number, vip2: number, vip3: number, vip4: number, vip5: number) =>
+    api.post(`/admin/vip-settings?vip1=${vip1}&vip2=${vip2}&vip3=${vip3}&vip4=${vip4}&vip5=${vip5}`),
 };
 
 // Seed admin

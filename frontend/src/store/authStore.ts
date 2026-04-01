@@ -44,8 +44,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ token, user, isAuthenticated: true });
   },
 
-  register: async (email: string, password: string, phone?: string) => {
-    const response = await authAPI.register(email, password, phone);
+  register: async (email: string, password: string, phone?: string, referral_code?: string) => {
+    const response = await authAPI.register(email, password, phone, referral_code);
     const { token, user } = response.data;
     await AsyncStorage.setItem('token', token);
     set({ token, user, isAuthenticated: true });

@@ -18,7 +18,7 @@ import { useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 
-type TabType = 'dashboard' | 'users' | 'coupons' | 'deposits' | 'withdrawals' | 'addresses' | 'settings';
+type TabType = 'dashboard' | 'users' | 'coupons' | 'deposits' | 'withdrawals' | 'addresses' | 'vip' | 'settings';
 
 export default function AdminPanel() {
   const router = useRouter();
@@ -45,6 +45,10 @@ export default function AdminPanel() {
   const [addressForm, setAddressForm] = useState({ network: 'TRC20', address: '' });
   const [settingsForm, setSettingsForm] = useState({ app_name: '', primary_color: '' });
   const [balanceForm, setBalanceForm] = useState({ amount: '', currency: 'USDT' });
+  const [vipSettings, setVipSettings] = useState({ vip1: '5', vip2: '15', vip3: '30', vip4: '50', vip5: '100' });
+  const [showVipModal, setShowVipModal] = useState(false);
+  const [selectedUserForVip, setSelectedUserForVip] = useState<any>(null);
+  const [selectedVipLevel, setSelectedVipLevel] = useState('0');
 
   useEffect(() => {
     // Wait for auth to load before checking
@@ -461,6 +465,86 @@ export default function AdminPanel() {
     </View>
   );
 
+  const handleUpdateVipSettings = async () => {
+    try {
+      await adminAPI.updateVipSettings(
+        parseInt(vipSettings.vip1),
+        parseInt(vipSettings.vip2),
+        parseInt(vipSettings.vip3),
+        parseInt(vipSettings.vip4),
+        parseInt(vipSettings.vip5)
+      );
+      Alert.alert('Success', 'VIP settings updated');
+    } catch (error) {
+      Alert.alert('Error', 'Failed to update VIP settings');
+    }
+  };
+
+  const handleSetUserVip = async () => {
+    if (!selectedUserForVip) return;
+    try {
+      await adminAPI.setUserVip(selectedUserForVip.id, parseInt(selectedVipLevel));
+      Alert.alert('Success', `VIP level set to ${selectedVipLevel}`);
+      setShowVipModal(false);
+      setSelectedUserForVip(null);
+      loadData();
+    } catch (error) {
+      Alert.alert('Error', 'Failed to set VIP level');
+    }
+  };
+
+  const renderVip = () => (
+    <View style={styles.listContainer}>
+      <Text style={styles.sectionTitle}>VIP Seviye Ayarları</Text>
+      <Text style={styles.vipDescription}>
+        Kullanıcıların davet ettiği kişi sayısına göre VIP seviyesi belirlenir
+      </Text>
+      
+      {[1, 2, 3, 4, 5].map((level) => (
+        <View key={level} style={styles.vipInputRow}>
+          <View style={[styles.vipLevelBadge, { backgroundColor: ['#CD7F32', '#C0C0C0', '#FFD700', '#E5E4E2', '#B9F2FF'][level - 1] }]}>
+            <Text style={styles.vipLevelText}>VIP{level}</Text>
+          </View>
+          <TextInput
+            style={styles.vipInput}
+            placeholder={`${level * 5} davet`}
+            placeholderTextColor="#666"
+            keyboardType="numeric"
+            value={vipSettings[`vip${level}` as keyof typeof vipSettings]}
+            onChangeText={(text) => setVipSettings({ ...vipSettings, [`vip${level}`]: text })}
+          />
+          <Text style={styles.vipInputLabel}>davet</Text>
+        </View>
+      ))}
+      
+      <TouchableOpacity style={styles.saveButton} onPress={handleUpdateVipSettings}>
+        <Text style={styles.saveButtonText}>Ayarları Kaydet</Text>
+      </TouchableOpacity>
+
+      <Text style={[styles.sectionTitle, { marginTop: 24 }]}>Kullanıcı VIP Yönetimi</Text>
+      {users.filter(u => !u.is_admin).map((u) => (
+        <View key={u.id} style={styles.vipUserRow}>
+          <View style={styles.vipUserInfo}>
+            <Text style={styles.vipUserEmail}>{u.email}</Text>
+            <Text style={styles.vipUserStats}>
+              Davet: {u.referral_count || 0} | VIP{u.vip_level || 0}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.setVipButton}
+            onPress={() => {
+              setSelectedUserForVip(u);
+              setSelectedVipLevel(String(u.vip_level || 0));
+              setShowVipModal(true);
+            }}
+          >
+            <Text style={styles.setVipButtonText}>VIP Ayarla</Text>
+          </TouchableOpacity>
+        </View>
+      ))}
+    </View>
+  );
+
   const renderSettings = () => (
     <View style={styles.settingsContainer}>
       <TouchableOpacity
@@ -496,6 +580,7 @@ export default function AdminPanel() {
     { key: 'deposits', label: 'Deposits', icon: 'arrow-down' },
     { key: 'withdrawals', label: 'Withdrawals', icon: 'arrow-up' },
     { key: 'addresses', label: 'Addresses', icon: 'wallet' },
+    { key: 'vip', label: 'VIP', icon: 'star' },
     { key: 'settings', label: 'Settings', icon: 'settings' },
   ];
 
@@ -546,8 +631,52 @@ export default function AdminPanel() {
         {activeTab === 'deposits' && renderDeposits()}
         {activeTab === 'withdrawals' && renderWithdrawals()}
         {activeTab === 'addresses' && renderAddresses()}
+        {activeTab === 'vip' && renderVip()}
         {activeTab === 'settings' && renderSettings()}
       </ScrollView>
+
+      {/* Set VIP Modal */}
+      <Modal visible={showVipModal} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>VIP Seviyesi Ayarla</Text>
+              <TouchableOpacity onPress={() => setShowVipModal(false)}>
+                <Ionicons name="close" size={24} color="#FFF" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.userEmail}>{selectedUserForVip?.email}</Text>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.inputLabel}>VIP Seviyesi</Text>
+              <View style={styles.vipLevelButtons}>
+                {[0, 1, 2, 3, 4, 5].map((level) => (
+                  <TouchableOpacity
+                    key={level}
+                    style={[
+                      styles.vipLevelButton,
+                      selectedVipLevel === String(level) && styles.vipLevelButtonActive,
+                    ]}
+                    onPress={() => setSelectedVipLevel(String(level))}
+                  >
+                    <Text style={[
+                      styles.vipLevelButtonText,
+                      selectedVipLevel === String(level) && styles.vipLevelButtonTextActive,
+                    ]}>
+                      VIP{level}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            <TouchableOpacity style={styles.modalButton} onPress={handleSetUserVip}>
+              <Text style={styles.modalButtonText}>VIP Seviyesini Kaydet</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       {/* Create Coupon Modal */}
       <Modal visible={showCouponModal} animationType="slide" transparent>
@@ -1109,5 +1238,114 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  // VIP Styles
+  sectionTitle: {
+    color: '#FFF',
+    fontSize: 18,
+    fontWeight: 'bold',
+    marginBottom: 12,
+  },
+  vipDescription: {
+    color: '#888',
+    fontSize: 14,
+    marginBottom: 16,
+  },
+  vipInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 12,
+    gap: 12,
+  },
+  vipLevelBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    minWidth: 60,
+    alignItems: 'center',
+  },
+  vipLevelText: {
+    color: '#000',
+    fontWeight: 'bold',
+    fontSize: 14,
+  },
+  vipInput: {
+    flex: 1,
+    backgroundColor: '#0D1421',
+    borderRadius: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    color: '#FFF',
+    borderWidth: 1,
+    borderColor: '#2A3A4A',
+  },
+  vipInputLabel: {
+    color: '#888',
+    fontSize: 14,
+  },
+  saveButton: {
+    backgroundColor: '#00C853',
+    paddingVertical: 14,
+    borderRadius: 8,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  saveButtonText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  vipUserRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1A2332',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 8,
+  },
+  vipUserInfo: {
+    flex: 1,
+  },
+  vipUserEmail: {
+    color: '#FFF',
+    fontSize: 14,
+  },
+  vipUserStats: {
+    color: '#888',
+    fontSize: 12,
+  },
+  setVipButton: {
+    backgroundColor: '#FFD700',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 6,
+  },
+  setVipButtonText: {
+    color: '#000',
+    fontWeight: '600',
+    fontSize: 12,
+  },
+  vipLevelButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  vipLevelButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#0D1421',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2A3A4A',
+  },
+  vipLevelButtonActive: {
+    borderColor: '#00C853',
+    backgroundColor: '#00C85320',
+  },
+  vipLevelButtonText: {
+    color: '#888',
+  },
+  vipLevelButtonTextActive: {
+    color: '#00C853',
   },
 });

@@ -48,10 +48,16 @@ class UserRegister(BaseModel):
     email: str
     password: str
     phone: Optional[str] = None
+    referral_code: Optional[str] = None  # Referral code from another user
 
 class UserLogin(BaseModel):
     email: str
     password: str
+
+def generate_referral_code() -> str:
+    import random
+    import string
+    return ''.join(random.choices(string.ascii_uppercase + string.digits, k=10))
 
 class User(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -61,6 +67,12 @@ class User(BaseModel):
     is_active: bool = True
     created_at: datetime = Field(default_factory=datetime.utcnow)
     wallet: Dict[str, float] = Field(default_factory=lambda: {"USDT": 0.0})
+    referral_code: str = Field(default_factory=generate_referral_code)
+    referred_by: Optional[str] = None
+    referral_count: int = 0
+    vip_level: int = 0
+    youth_cert: bool = False
+    advanced_cert: bool = False
 
 class CouponCode(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -188,18 +200,69 @@ async def register(data: UserRegister):
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
     
+    referred_by_id = None
+    # Check if referral code is valid
+    if data.referral_code:
+        referrer = await db.users.find_one({"referral_code": data.referral_code})
+        if referrer:
+            referred_by_id = referrer["id"]
+    
     user = User(
         email=data.email,
         phone=data.phone,
-        wallet={"USDT": 0.0, "BTC": 0.0, "ETH": 0.0, "TRX": 0.0}
+        wallet={"USDT": 0.0, "BTC": 0.0, "ETH": 0.0, "TRX": 0.0},
+        referred_by=referred_by_id
     )
     user_dict = user.dict()
     user_dict["password_hash"] = hash_password(data.password)
     
     await db.users.insert_one(user_dict)
     
+    # Update referrer's count and VIP level
+    if referred_by_id:
+        # Get VIP settings
+        vip_settings = await db.vip_settings.find_one({"_id": "main"})
+        if not vip_settings:
+            vip_settings = {"vip1": 5, "vip2": 15, "vip3": 30, "vip4": 50, "vip5": 100}
+        
+        # Increment referral count
+        await db.users.update_one(
+            {"id": referred_by_id},
+            {"$inc": {"referral_count": 1}}
+        )
+        
+        # Get updated referrer
+        referrer = await db.users.find_one({"id": referred_by_id})
+        new_count = referrer.get("referral_count", 0)
+        
+        # Calculate VIP level
+        vip_level = 0
+        if new_count >= vip_settings.get("vip5", 100):
+            vip_level = 5
+        elif new_count >= vip_settings.get("vip4", 50):
+            vip_level = 4
+        elif new_count >= vip_settings.get("vip3", 30):
+            vip_level = 3
+        elif new_count >= vip_settings.get("vip2", 15):
+            vip_level = 2
+        elif new_count >= vip_settings.get("vip1", 5):
+            vip_level = 1
+        
+        await db.users.update_one(
+            {"id": referred_by_id},
+            {"$set": {"vip_level": vip_level}}
+        )
+    
     token = create_token(user.id, user.is_admin)
-    return {"token": token, "user": {"id": user.id, "email": user.email, "is_admin": user.is_admin}}
+    return {
+        "token": token, 
+        "user": {
+            "id": user.id, 
+            "email": user.email, 
+            "is_admin": user.is_admin,
+            "referral_code": user.referral_code
+        }
+    }
 
 @api_router.post("/auth/login")
 async def login(data: UserLogin):
@@ -228,7 +291,26 @@ async def get_me(user: dict = Depends(get_current_user)):
         "phone": user.get("phone"),
         "is_admin": user.get("is_admin", False),
         "wallet": user.get("wallet", {}),
-        "created_at": user.get("created_at")
+        "created_at": user.get("created_at"),
+        "referral_code": user.get("referral_code"),
+        "referral_count": user.get("referral_count", 0),
+        "vip_level": user.get("vip_level", 0),
+        "youth_cert": user.get("youth_cert", False),
+        "advanced_cert": user.get("advanced_cert", False),
+        "referred_by": user.get("referred_by")
+    }
+
+@api_router.get("/referrals")
+async def get_my_referrals(user: dict = Depends(get_current_user)):
+    """Get users who signed up with my referral code"""
+    referrals = await db.users.find({"referred_by": user["id"]}).to_list(100)
+    return {
+        "referrals": [{
+            "id": r["id"],
+            "email": r["email"],
+            "created_at": r.get("created_at")
+        } for r in referrals],
+        "total": len(referrals)
     }
 
 # ===================== CRYPTO PRICES =====================
@@ -619,7 +701,12 @@ async def create_coupon(data: CouponCreate, admin: dict = Depends(get_admin_user
 async def get_all_coupons(admin: dict = Depends(get_admin_user)):
     """Get all coupons"""
     coupons = await db.coupons.find().sort("created_at", -1).to_list(100)
-    return {"coupons": coupons}
+    # Remove _id from each coupon for JSON serialization
+    result = []
+    for c in coupons:
+        coupon_dict = {k: v for k, v in c.items() if k != '_id'}
+        result.append(coupon_dict)
+    return {"coupons": result}
 
 @api_router.delete("/admin/coupons/{coupon_id}")
 async def delete_coupon(coupon_id: str, admin: dict = Depends(get_admin_user)):
@@ -671,7 +758,11 @@ async def create_deposit_address(network: str, address: str, admin: dict = Depen
 async def get_admin_deposit_addresses(admin: dict = Depends(get_admin_user)):
     """Get all deposit addresses"""
     addresses = await db.deposit_addresses.find().to_list(100)
-    return {"addresses": addresses}
+    result = []
+    for addr in addresses:
+        addr_dict = {k: v for k, v in addr.items() if k != '_id'}
+        result.append(addr_dict)
+    return {"addresses": result}
 
 @api_router.delete("/admin/deposit-addresses/{address_id}")
 async def delete_deposit_address(address_id: str, admin: dict = Depends(get_admin_user)):
@@ -685,7 +776,11 @@ async def delete_deposit_address(address_id: str, admin: dict = Depends(get_admi
 async def get_all_deposits(admin: dict = Depends(get_admin_user)):
     """Get all deposits"""
     deposits = await db.deposits.find().sort("created_at", -1).to_list(100)
-    return {"deposits": deposits}
+    result = []
+    for d in deposits:
+        dep_dict = {k: v for k, v in d.items() if k != '_id'}
+        result.append(dep_dict)
+    return {"deposits": result}
 
 @api_router.post("/admin/deposits/{deposit_id}/approve")
 async def approve_deposit(deposit_id: str, admin: dict = Depends(get_admin_user)):
@@ -714,7 +809,11 @@ async def approve_deposit(deposit_id: str, admin: dict = Depends(get_admin_user)
 async def get_all_withdrawals(admin: dict = Depends(get_admin_user)):
     """Get all withdrawals"""
     withdrawals = await db.withdrawals.find().sort("created_at", -1).to_list(100)
-    return {"withdrawals": withdrawals}
+    result = []
+    for w in withdrawals:
+        w_dict = {k: v for k, v in w.items() if k != '_id'}
+        result.append(w_dict)
+    return {"withdrawals": result}
 
 @api_router.post("/admin/withdrawals/{withdrawal_id}/approve")
 async def approve_withdrawal(withdrawal_id: str, admin: dict = Depends(get_admin_user)):
@@ -813,6 +912,77 @@ async def get_admin_stats(admin: dict = Depends(get_admin_user)):
         "pending_deposits": pending_deposits,
         "pending_withdrawals": pending_withdrawals
     }
+
+# ===================== VIP SETTINGS =====================
+
+@api_router.get("/admin/vip-settings")
+async def get_vip_settings(admin: dict = Depends(get_admin_user)):
+    """Get VIP level settings"""
+    settings = await db.vip_settings.find_one({"_id": "main"})
+    if not settings:
+        settings = {"vip1": 5, "vip2": 15, "vip3": 30, "vip4": 50, "vip5": 100}
+        await db.vip_settings.update_one(
+            {"_id": "main"},
+            {"$set": settings},
+            upsert=True
+        )
+    return settings
+
+@api_router.post("/admin/vip-settings")
+async def update_vip_settings(
+    vip1: int = 5,
+    vip2: int = 15,
+    vip3: int = 30,
+    vip4: int = 50,
+    vip5: int = 100,
+    admin: dict = Depends(get_admin_user)
+):
+    """Update VIP level thresholds"""
+    await db.vip_settings.update_one(
+        {"_id": "main"},
+        {"$set": {"vip1": vip1, "vip2": vip2, "vip3": vip3, "vip4": vip4, "vip5": vip5}},
+        upsert=True
+    )
+    return {"message": "VIP settings updated"}
+
+@api_router.post("/admin/users/{user_id}/set-vip")
+async def set_user_vip(user_id: str, vip_level: int, admin: dict = Depends(get_admin_user)):
+    """Manually set user VIP level"""
+    if vip_level < 0 or vip_level > 5:
+        raise HTTPException(status_code=400, detail="VIP level must be between 0 and 5")
+    
+    result = await db.users.update_one(
+        {"id": user_id},
+        {"$set": {"vip_level": vip_level}}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"message": f"VIP level set to {vip_level}"}
+
+@api_router.post("/admin/users/{user_id}/certifications")
+async def update_user_certs(
+    user_id: str,
+    youth_cert: Optional[bool] = None,
+    advanced_cert: Optional[bool] = None,
+    admin: dict = Depends(get_admin_user)
+):
+    """Update user certifications"""
+    update_data = {}
+    if youth_cert is not None:
+        update_data["youth_cert"] = youth_cert
+    if advanced_cert is not None:
+        update_data["advanced_cert"] = advanced_cert
+    
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No certification data provided")
+    
+    result = await db.users.update_one(
+        {"id": user_id},
+        {"$set": update_data}
+    )
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"message": "Certifications updated"}
 
 # ===================== SEED ADMIN =====================
 

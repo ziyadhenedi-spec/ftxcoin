@@ -23,6 +23,7 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [phone, setPhone] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -44,7 +45,7 @@ export default function RegisterScreen() {
 
     setIsLoading(true);
     try {
-      await register(email, password, phone || undefined);
+      await register(email, password, phone || undefined, referralCode || undefined);
       router.replace('/(tabs)');
     } catch (error: any) {
       Alert.alert('Error', error.response?.data?.detail || 'Registration failed');
@@ -122,6 +123,18 @@ export default function RegisterScreen() {
               value={confirmPassword}
               onChangeText={setConfirmPassword}
               secureTextEntry={!showPassword}
+            />
+          </View>
+
+          <View style={styles.inputContainer}>
+            <Ionicons name="gift-outline" size={20} color="#666" style={styles.inputIcon} />
+            <TextInput
+              style={styles.input}
+              placeholder="Davet Kodu (opsiyonel)"
+              placeholderTextColor="#666"
+              value={referralCode}
+              onChangeText={setReferralCode}
+              autoCapitalize="characters"
             />
           </View>
 
