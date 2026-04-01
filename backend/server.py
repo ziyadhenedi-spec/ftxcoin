@@ -59,8 +59,13 @@ def generate_referral_code() -> str:
     import string
     return ''.join(random.choices(string.ascii_uppercase + string.digits, k=10))
 
+def generate_user_id() -> str:
+    import random
+    return str(random.randint(10000000, 99999999))
+
 class User(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str = Field(default_factory=generate_user_id)  # Numeric user ID
     email: str
     phone: Optional[str] = None
     is_admin: bool = False
@@ -71,8 +76,15 @@ class User(BaseModel):
     referred_by: Optional[str] = None
     referral_count: int = 0
     vip_level: int = 0
+    # Youth Certificate
     youth_cert: bool = False
+    youth_cert_pending: bool = False
+    youth_cert_id_number: Optional[str] = None
+    youth_cert_id_photo: Optional[str] = None  # Base64
+    # Advanced Certificate
     advanced_cert: bool = False
+    advanced_cert_pending: bool = False
+    advanced_cert_selfie_photo: Optional[str] = None  # Base64 - holding ID
 
 class CouponCode(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
@@ -89,7 +101,7 @@ class CouponCode(BaseModel):
 class CouponCreate(BaseModel):
     amount: float
     currency: str = "USDT"
-    expires_in_hours: int = 24
+    expires_in_minutes: int = 60  # Changed from hours to minutes
 
 class Trade(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
