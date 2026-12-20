@@ -1,80 +1,67 @@
+// @ts-nocheck
+/**
+ * RECONSTRUCTED FILE - NOT THE ORIGINAL SOURCE.
+ * Rebuilt from the minified production bundle published at ftxcoin.pages.dev (Cloudflare Pages,
+ * entry-2640dac0aa4987594aba1476c1668c40.js, April 2026), module id 894 (src/store/authStore.ts).
+ * No source maps existed: names of local variables/functions were re-derived mechanically,
+ * comments and type annotations are lost. Logic, JSX structure, styles and strings come from the bundle.
+ */
 import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { authAPI, adminAPI } from '../services/api';
+import { adminAPI, authAPI } from '../services/api';
 
-interface User {
-  id: string;
-  email: string;
-  phone?: string;
-  is_admin: boolean;
-  wallet?: Record<string, number>;
-}
-
-interface AuthState {
-  user: User | null;
-  token: string | null;
-  isLoading: boolean;
-  isAuthenticated: boolean;
-  login: (email: string, password: string) => Promise<void>;
-  adminLogin: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, phone?: string) => Promise<void>;
-  logout: () => Promise<void>;
-  loadUser: () => Promise<void>;
-  updateWallet: (wallet: Record<string, number>) => void;
-}
-
-export const useAuthStore = create<AuthState>((set, get) => ({
+export const useAuthStore = create((e, t) => ({
   user: null,
   token: null,
   isLoading: true,
   isAuthenticated: false,
-
-  login: async (email: string, password: string) => {
-    const response = await authAPI.login(email, password);
-    const { token, user } = response.data;
-    await AsyncStorage.setItem('token', token);
-    set({ token, user, isAuthenticated: true });
-    return user; // Return user for immediate access
+  login: async (t, n, o) => {
+    const l = await authAPI.login(t, n, o),
+      { token: c, user: k } = l.data;
+    await AsyncStorage.setItem('token', c);
+    e({ token: c, user: k, isAuthenticated: true });
+    return k;
   },
-
-  adminLogin: async (email: string, password: string) => {
-    const response = await adminAPI.login(email, password);
-    const { token, user } = response.data;
-    await AsyncStorage.setItem('token', token);
-    set({ token, user, isAuthenticated: true });
+  adminLogin: async (t, n, o) => {
+    const l = await adminAPI.login(t, n, o),
+      { token: c, user: k } = l.data;
+    await AsyncStorage.setItem('token', c);
+    e({ token: c, user: k, isAuthenticated: true });
   },
-
-  register: async (email: string, password: string, phone?: string, referral_code?: string) => {
-    const response = await authAPI.register(email, password, phone, referral_code);
-    const { token, user } = response.data;
-    await AsyncStorage.setItem('token', token);
-    set({ token, user, isAuthenticated: true });
+  register: async (t, n, o, l, c) => {
+    const k = await authAPI.register(t, n, o, l, c),
+      { token: h, user: w } = k.data;
+    await AsyncStorage.setItem('token', h);
+    e({ token: h, user: w, isAuthenticated: true });
   },
-
+  sendCode: async (e) => {
+    await authAPI.sendVerificationCode(e);
+  },
   logout: async () => {
     await AsyncStorage.removeItem('token');
-    set({ user: null, token: null, isAuthenticated: false });
+    e({ user: null, token: null, isAuthenticated: false });
   },
-
   loadUser: async () => {
     try {
-      const token = await AsyncStorage.getItem('token');
-      if (token) {
-        const response = await authAPI.getMe();
-        set({ token, user: response.data, isAuthenticated: true, isLoading: false });
-      } else {
-        set({ isLoading: false });
-      }
-    } catch (error) {
-      await AsyncStorage.removeItem('token');
-      set({ user: null, token: null, isAuthenticated: false, isLoading: false });
+      const t = await AsyncStorage.getItem('token');
+      if (!t) return void e({ user: null, token: null, isAuthenticated: false, isLoading: false });
+      const n = await Promise.race([
+          authAPI.getMe(),
+          new Promise((e, t) => setTimeout(() => t(new Error('loadUser timeout')), 5e3)),
+        ]),
+        o = n?.data;
+      o && o.email
+        ? ((o.vip_level = Number(o.vip_level || 0)),
+          e({ token: t, user: o, isAuthenticated: true, isLoading: false }))
+        : (await AsyncStorage.removeItem('token'),
+          e({ user: null, token: null, isAuthenticated: false, isLoading: false }));
+    } catch (t) {
+      console.warn('loadUser error:', t);
+      e({ user: null, token: null, isAuthenticated: false, isLoading: false });
     }
   },
-
-  updateWallet: (wallet: Record<string, number>) => {
-    const user = get().user;
-    if (user) {
-      set({ user: { ...user, wallet } });
-    }
+  updateWallet: (n) => {
+    const s = t().user;
+    s && e({ user: Object.assign({}, s, { wallet: n }) });
   },
 }));
