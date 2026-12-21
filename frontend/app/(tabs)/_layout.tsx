@@ -66,7 +66,7 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="wallet"
+        name="assets"
         options={{
           title: translate('assets'),
           tabBarIcon: ({ color: e, size: o }) => <Ionicons name="wallet" size={o} color={e} />,

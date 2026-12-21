@@ -21,7 +21,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LineChart } from 'react-native-gifted-charts';
-import CandleChart from 'undefined';
+import CandleChart from '../../src/components/CandleChart';
 import { usePriceStore } from '../../src/store/priceStore';
 import { useAuthStore } from '../../src/store/authStore';
 import { useLanguageStore } from '../../src/store/languageStore';

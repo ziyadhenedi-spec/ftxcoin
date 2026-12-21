@@ -42,9 +42,10 @@ export default function LoginScreen() {
   useEffect(() => {
     (async () => {
       try {
-        const e = await AsyncStorage.getItem('saved_email'),
-          t = await AsyncStorage.getItem('saved_password');
-        e && t && (setItem(e), setItem2(t), setFlag3(true));
+        // Security: never keep a password in storage. Remove any value saved by older versions.
+        await AsyncStorage.removeItem('saved_password');
+        const e = await AsyncStorage.getItem('saved_email');
+        e && (setItem(e), setFlag3(true));
       } catch (e) {
         console.error('Error loading saved credentials', e);
       }
@@ -108,10 +109,9 @@ export default function LoginScreen() {
                 setFlag1(true);
                 try {
                   flag3
-                    ? (await AsyncStorage.setItem('saved_email', item.trim()),
-                      await AsyncStorage.setItem('saved_password', item2.trim()))
-                    : (await AsyncStorage.removeItem('saved_email'),
-                      await AsyncStorage.removeItem('saved_password'));
+                    ? await AsyncStorage.setItem('saved_email', item.trim())
+                    : await AsyncStorage.removeItem('saved_email');
+                  await AsyncStorage.removeItem('saved_password');
                   const t = await login(item.trim().toLowerCase(), item2.trim(), flag3);
                   t?.is_admin ? router.replace('/admin') : router.replace('/(tabs)');
                 } catch (e) {

@@ -44,20 +44,8 @@ export default function AssetsScreen() {
     [flag2, setFlag2] = useState(0),
     [flag3, setFlag3] = useState(false),
     [text2, setText2] = useState(''),
-    [addresses, setAddresses] = useState([
-      {
-        id: 'trc1',
-        network: 'TRC20',
-        address: 'TVTHmdXzEzeRDj4x71v4sXFCER94rTkce5',
-        is_active: true,
-      },
-      {
-        id: 'erc1',
-        network: 'ERC20',
-        address: '0x82Fb35f50D90451507e17eF2E1e89e49f3eEf575',
-        is_active: true,
-      },
-    ]),
+    [addresses, setAddresses] = useState([]),
+    [addrError, setAddrError] = useState(false),
     [selected1, setSelected1] = useState(null),
     [selected2, setSelected2] = useState(null),
     loadDepositAddresses = async () => {
@@ -69,7 +57,11 @@ export default function AssetsScreen() {
         Array.isArray(a) &&
           a.length > 0 &&
           (setAddresses(a), setSelected2({ data: a, timestamp: e }));
-      } catch {}
+        setAddrError(false);
+      } catch {
+        setAddresses([]);
+        setAddrError(true);
+      }
     },
     loadTransactions = async () => {
       try {
@@ -342,7 +334,11 @@ export default function AssetsScreen() {
               </TouchableOpacity>
             </View>
             <Text style={styles.modalSubtitle}>{translate('upload_docs')}</Text>
-            {0 === addresses.length ? (
+            {addrError ? (
+              <Text style={styles.emptyText}>
+                {translate('error')}: {translate('no_deposit_addresses')}
+              </Text>
+            ) : 0 === addresses.length ? (
               <Text style={styles.emptyText}>{translate('no_deposit_addresses')}</Text>
             ) : (
               addresses.map((e) => (

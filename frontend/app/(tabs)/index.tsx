@@ -107,7 +107,7 @@ export default function HomeScreen() {
         <View style={styles.quickActions}>
           <TouchableOpacity
             style={styles.actionButton}
-            onPress={() => router.push('/(tabs)/wallet')}
+            onPress={() => router.push('/(tabs)/assets')}
           >
             <View style={styles.actionIcon}>
               <Ionicons name="arrow-up-circle" size={28} color="#FFD700" />
@@ -116,7 +116,7 @@ export default function HomeScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.actionButton}
-            onPress={() => router.push('/(tabs)/wallet')}
+            onPress={() => router.push('/(tabs)/assets')}
           >
             <View style={styles.actionIcon}>
               <Ionicons name="arrow-down-circle" size={28} color="#FFD700" />
@@ -134,7 +134,7 @@ export default function HomeScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.actionButton}
-            onPress={() => router.push('/(tabs)/wallet')}
+            onPress={() => router.push('/(tabs)/assets')}
           >
             <View style={styles.actionIcon}>
               <Ionicons name="ellipsis-horizontal" size={28} color="#FFD700" />

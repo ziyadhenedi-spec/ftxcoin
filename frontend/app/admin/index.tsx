@@ -540,7 +540,7 @@ export default function AdminPanel() {
         (console.log(`[Admin] \u2705 Received ${e.length} users`), setUsers(e));
       } catch (e) {
         (console.error('[Admin] \u274c Users load fail:', e.message),
-          console.error('[Admin] Error details:', e.response?.data || e.config));
+          console.error('[Admin] Error details:', e.response?.data));
       }
     },
     loadCoupons = async () => {
